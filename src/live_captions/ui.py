@@ -828,6 +828,7 @@ class SubtitleWindow(Adw.ApplicationWindow):
         else:
             self.sessions_list.unselect_all()
 
+        self.pause_btn.set_visible(self._mode != "viewing")
         self._refresh_status()
 
     def _refresh_sidebar(self) -> None:
