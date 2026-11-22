@@ -741,8 +741,11 @@ class SubtitleWindow(Adw.ApplicationWindow):
 
         self._follow_bottom = True
         self._programmatic_scroll = False
+        self._last_vadj_val: float = 0.0
+        self._scroll_idle_id: int = 0
         vadj = self.scrolled.get_vadjustment()
         vadj.connect("notify::upper", self._on_vadj_upper_changed)
+        vadj.connect("notify::page-size", self._on_vadj_upper_changed)
         vadj.connect("value-changed", self._on_vadj_value_changed)
 
         self.list_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
@@ -875,6 +878,7 @@ class SubtitleWindow(Adw.ApplicationWindow):
         else:
             self.placeholder.set_visible(False)
         self._follow_bottom = True
+        self._last_vadj_val = 0.0
 
     def _drain_capture_queue(self) -> None:
         self._reset_partial.set()
@@ -940,6 +944,7 @@ class SubtitleWindow(Adw.ApplicationWindow):
             self.list_box.append(card)
         self._refresh_sidebar()
         self._update_mode_ui()
+        self._schedule_scroll()
 
     def _resume_recording(self) -> None:
         if self._active_session is None:
@@ -1115,6 +1120,9 @@ class SubtitleWindow(Adw.ApplicationWindow):
         if self._status_timer_id:
             GLib.source_remove(self._status_timer_id)
             self._status_timer_id = 0
+        if self._scroll_idle_id:
+            GLib.source_remove(self._scroll_idle_id)
+            self._scroll_idle_id = 0
         try:
             self._refine_queue.put_nowait(None)
         except queue.Full:
@@ -1124,17 +1132,35 @@ class SubtitleWindow(Adw.ApplicationWindow):
         self._vram.close()
         return False
 
-    def _on_vadj_upper_changed(self, adj: Gtk.Adjustment, _pspec) -> None:
+    def _schedule_scroll(self) -> None:
+        if self._follow_bottom and not self._scroll_idle_id:
+            self._scroll_idle_id = GLib.idle_add(self._scroll_to_bottom)
+
+    def _scroll_to_bottom(self) -> bool:
+        self._scroll_idle_id = 0
         if not self._follow_bottom:
-            return
+            return False
+        adj = self.scrolled.get_vadjustment()
+        target = max(0.0, adj.get_upper() - adj.get_page_size())
         self._programmatic_scroll = True
-        adj.set_value(max(0.0, adj.get_upper() - adj.get_page_size()))
+        adj.set_value(target)
+        self._last_vadj_val = adj.get_value()
         self._programmatic_scroll = False
+        return False
+
+    def _on_vadj_upper_changed(self, _adj: Gtk.Adjustment, _pspec) -> None:
+        if self._follow_bottom:
+            self._schedule_scroll()
 
     def _on_vadj_value_changed(self, adj: Gtk.Adjustment) -> None:
-        if self._programmatic_scroll:
-            return
-        self._follow_bottom = (adj.get_value() + adj.get_page_size()) >= (adj.get_upper() - 24)
+        val = adj.get_value()
+        max_val = max(0.0, adj.get_upper() - adj.get_page_size())
+        if not self._programmatic_scroll:
+            if val < self._last_vadj_val - 2.0 and val < max_val - 24.0:
+                self._follow_bottom = False
+            elif val >= max_val - 24.0:
+                self._follow_bottom = True
+        self._last_vadj_val = val
 
     def _update_caption(
         self,
@@ -1192,11 +1218,13 @@ class SubtitleWindow(Adw.ApplicationWindow):
                     pass
 
         self._refresh_status()
+        self._schedule_scroll()
         return False
 
     def _apply_refinement(self, card: CaptionCard, result: CaptionResult) -> bool:
         if card.get_parent() is not None:
             card.update(result)
+            self._schedule_scroll()
         return False
 
     def _on_pipeline_ready(self, resolved_src: str) -> bool:
