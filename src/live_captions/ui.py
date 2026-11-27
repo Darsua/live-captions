@@ -534,6 +534,7 @@ class SubtitleWindow(Adw.ApplicationWindow):
         device: str,
         compute_type: str,
         rms_threshold: float,
+        mcp_status_fn: object | None = None,
     ) -> None:
         super().__init__(application=app, title="Live Captions")
         self.source = source
@@ -541,6 +542,7 @@ class SubtitleWindow(Adw.ApplicationWindow):
         self.device = device
         self.compute_type = compute_type
         self.rms_threshold = rms_threshold
+        self._mcp_status_fn = mcp_status_fn
 
         self.capture: AudioCapture | None = None
         self._stop_worker = threading.Event()
@@ -786,6 +788,10 @@ class SubtitleWindow(Adw.ApplicationWindow):
         vram = self._vram.used_gb()
         if vram is not None:
             parts.append(f"{vram:.1f} GB")
+        if callable(self._mcp_status_fn):
+            mcp_lbl = self._mcp_status_fn()
+            if mcp_lbl:
+                parts.append(str(mcp_lbl))
         return " · ".join(parts)
 
     def _refresh_status(self) -> bool:
@@ -1089,7 +1095,7 @@ class SubtitleWindow(Adw.ApplicationWindow):
             msg = (
                 "No lines in this session yet."
                 if self._mode == "viewing"
-                else "Listening..."
+                else "Listening — waiting for speech..."
             )
             self.placeholder.set_text(msg)
             self.placeholder.set_visible(True)
@@ -1231,7 +1237,7 @@ class SubtitleWindow(Adw.ApplicationWindow):
     def _on_pipeline_ready(self, resolved_src: str) -> bool:
         self._model_ready = True
         if not self._history_cards and self._live_card is None and self._mode == "ephemeral":
-            self.placeholder.set_text(f"Listening on {resolved_src.split('.')[0]}...")
+            self.placeholder.set_text("Listening — waiting for speech...")
         self._refresh_status()
         return False
 
@@ -1346,6 +1352,7 @@ def launch_gui(
     device: str,
     compute_type: str,
     rms_threshold: float,
+    mcp_status_fn: object | None = None,
 ) -> int:
     app = Adw.Application(application_id="dev.darsu.LiveCaptions")
 
@@ -1369,6 +1376,7 @@ def launch_gui(
             device=device,
             compute_type=compute_type,
             rms_threshold=rms_threshold,
+            mcp_status_fn=mcp_status_fn,
         )
         win.present()
 

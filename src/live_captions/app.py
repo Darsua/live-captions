@@ -55,6 +55,11 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         action="store_true",
         help="Emit JSONL records in --headless mode.",
     )
+    parser.add_argument(
+        "--no-mcp",
+        action="store_true",
+        help="Disable the local MCP + Cloudflare tunnel sidecar while the GUI is running.",
+    )
     return parser.parse_args(argv)
 
 
@@ -118,15 +123,18 @@ def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
     if args.headless or args.json:
         return run_headless(args)
+    from live_captions.mcp_server import McpSidecar
     from live_captions.ui import launch_gui
 
-    return launch_gui(
-        source=args.source,
-        language=args.lang,
-        device=args.device,
-        compute_type=args.compute_type,
-        rms_threshold=args.threshold,
-    )
+    with McpSidecar(enabled=not args.no_mcp) as mcp_sidecar:
+        return launch_gui(
+            source=args.source,
+            language=args.lang,
+            device=args.device,
+            compute_type=args.compute_type,
+            rms_threshold=args.threshold,
+            mcp_status_fn=mcp_sidecar.status_label,
+        )
 
 
 if __name__ == "__main__":
