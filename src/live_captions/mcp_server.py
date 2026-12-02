@@ -379,11 +379,11 @@ def build_app(public_url: str) -> Any:
         }
 
     @mcp.tool()
-    def list_sessions(limit: int = 10) -> list[dict[str, Any]]:
+    def list_sessions(limit: int = 10) -> dict[str, Any]:
         """List recent transcript sessions ordered newest first."""
         workspace = _transcripts_dir()
         capped = max(1, min(limit, 50))
-        return [
+        sessions = [
             {
                 "session": s.title,
                 "lines": s.line_count,
@@ -391,6 +391,7 @@ def build_app(public_url: str) -> Any:
             }
             for s in _list_sessions(workspace)[:capped]
         ]
+        return {"count": len(sessions), "sessions": sessions}
 
     @mcp.tool()
     def search_captions(
