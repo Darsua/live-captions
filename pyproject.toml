@@ -8,7 +8,6 @@ dependencies = [
     "fugashi>=1.4.0",
     "jamdict>=0.1a11.post2",
     "jamdict-data>=1.5",
-    "mcp>=1.9.0",
     "numpy>=1.26.0",
     "nvidia-cublas-cu12>=12.4.0",
     "nvidia-cudnn-cu12>=9.0.0",
@@ -17,7 +16,6 @@ dependencies = [
 
 [project.scripts]
 live-captions = "live_captions.app:main"
-live-captions-mcp = "live_captions.mcp_server:main"
 
 [build-system]
 requires = ["hatchling"]

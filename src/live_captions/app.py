@@ -56,9 +56,11 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="Emit JSONL records in --headless mode.",
     )
     parser.add_argument(
+        "--no-sync",
         "--no-mcp",
+        dest="no_sync",
         action="store_true",
-        help="Disable the local MCP + Cloudflare tunnel sidecar while the GUI is running.",
+        help="Disable background transcript syncing to ops-mcp while the GUI is running.",
     )
     return parser.parse_args(argv)
 
@@ -123,17 +125,17 @@ def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
     if args.headless or args.json:
         return run_headless(args)
-    from live_captions.mcp_server import McpSidecar
+    from live_captions.sync_client import CaptionsSyncClient
     from live_captions.ui import launch_gui
 
-    with McpSidecar(enabled=not args.no_mcp) as mcp_sidecar:
+    with CaptionsSyncClient(enabled=not args.no_sync) as sync_client:
         return launch_gui(
             source=args.source,
             language=args.lang,
             device=args.device,
             compute_type=args.compute_type,
             rms_threshold=args.threshold,
-            mcp_status_fn=mcp_sidecar.status_label,
+            mcp_status_fn=sync_client.status_label,
         )
 
 
